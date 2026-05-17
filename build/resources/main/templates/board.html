@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Board</title>
+</head>
+<body>
+
+<h2>게시판</h2>
+
+<button onclick="loadList()">게시글 불러오기</button>
+
+<table border="1" width="100%">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>제목</th>
+            <th>작성자</th>
+            <th>작성일</th>
+        </tr>
+    </thead>
+
+    <tbody id="boardBody">
+    </tbody>
+</table>
+
+<script>
+function getToken() {
+    return localStorage.getItem("accessToken");
+}
+
+async function loadList() {
+
+    const token = getToken();
+
+    const res = await fetch("/board/list", {
+        method: "GET",
+        headers: {
+            "Authorization": "Bearer " + token
+        }
+    });
+
+    const data = await res.json();
+
+    const tbody = document.getElementById("boardBody");
+    tbody.innerHTML = "";
+
+    data.forEach(board => {
+
+        const row = `
+            <tr>
+                <td>${board.id}</td>
+                <td>${board.title}</td>
+                <td>${board.writer}</td>
+                <td>${board.createdAt}</td>
+            </tr>
+        `;
+
+        tbody.innerHTML += row;
+    });
+}
+</script>
+
+</body>
+</html>

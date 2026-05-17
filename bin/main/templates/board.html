@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Board</title>
+
+    <style>
+        body { font-family: Arial; margin: 20px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+
+        th {
+            background-color: #f4f4f4;
+        }
+
+        input, textarea {
+            width: 300px;
+            margin: 5px 0;
+        }
+
+        button {
+            margin: 3px;
+        }
+
+        #paging button {
+            margin: 2px;
+        }
+    </style>
+</head>
+<body>
+
+<h2>📌 게시판</h2>
+
+<!-- 🔍 검색 -->
+<input type="text" id="keyword" placeholder="제목 검색">
+<button onclick="search()">검색</button>
+
+<hr>
+
+<!-- ✍️ 글쓰기 -->
+<div>
+    <input type="text" id="title" placeholder="제목"><br>
+    <textarea id="content" placeholder="내용"></textarea><br><br>
+    <!-- 🔥 여기 파일업드로 추가 Bootstrap 적용 -->
+    <input type="file" id="file" class="form-control">
+    <button onclick="writeBoard()">글쓰기</button>
+</div>
+
+<hr>
+
+<!-- 📋 목록 -->
+<table>
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>제목</th>
+        <th>작성자</th>
+        <th>작성일</th>
+        <th>첨부파일</th>
+   <!--     <th>액션</th>    제거 2026.05.13   -->
+    </tr>
+    </thead>
+    <tbody id="boardBody"></tbody>
+</table>
+
+<!-- 📄 페이징 -->
+<div id="paging"></div>
+
+<script>
+
+/* =========================
+   🔥 상태 관리
+========================= */
+let currentPage = 0;
+let currentKeyword = "";
+
+/* =========================
+   🔥 토큰 가져오기
+========================= */
+function getToken() {
+    return localStorage.getItem("accessToken");
+}
+
+/* =========================
+   🔥 목록 조회
+========================= */
+async function loadList(page = 0) {
+	
+	 if (typeof page !== "number") {
+	        page = 0;
+	    }
+
+    const token = getToken();
+
+    let url = `/board/list?page=${page}&size=5`;
+
+    if (currentKeyword) {
+        url += `&keyword=${currentKeyword}`;
+    }
+
+    const res = await fetch(url, {
+        headers: {
+            Authorization: "Bearer " + token
+        }
+    });
+
+    const data = await res.json();
+
+    renderTable(data.content);   // 🔥 핵심
+    renderPaging(data.totalPages, data.number);
+}
+
+/* =========================
+   🔥 테이블 렌더링
+========================= */
+function renderTable(list) {
+	
+	   if (!Array.isArray(list)) {
+	        console.error("데이터 이상:", list);
+	        return;
+	    }
+
+    const tbody = document.getElementById("boardBody");
+    tbody.innerHTML = "";
+
+    list.forEach(board => {
+        tbody.innerHTML += `
+        <tr>
+            <td>${board.id}</td>
+            <td>
+            <a href="/board-detail?id=${board.id}">
+                ${board.title}
+            </a>
+            </td>
+            <td>${board.writer}</td>
+            <td>${board.createdAt}</td>
+            <td>
+            ${board.originalFileName
+                ? `<a href="/board/download/${board.savedFileName}">
+                      ${board.originalFileName}
+                   </a>`
+                : ""}
+            </td>
+    <!--    <td>
+                <button onclick="editBoard(${board.id})">수정</button>
+                <button onclick="deleteBoard(${board.id})">삭제</button>
+            </td>  삭제 2026.05.13 상세페이지로 이동 -->
+        </tr>
+        `;
+    });
+}
+
+/* =========================
+   🔥 페이징
+========================= */
+function renderPaging(totalPages, current) {
+
+    const div = document.getElementById("paging");
+    div.innerHTML = "";
+
+    for (let i = 0; i < totalPages; i++) {
+        div.innerHTML += `
+            <button onclick="loadList(${i})"
+                ${i === current ? "style='font-weight:bold'" : ""}>
+                ${i + 1}
+            </button>
+        `;
+    }
+}
+
+/* =========================
+   🔥 검색
+========================= */
+function search() {
+    currentKeyword = document.getElementById("keyword").value;
+    loadList(0);
+}
+
+/* =========================
+   🔥 글쓰기
+========================= */
+
+/* 파일 업로드 전 소스
+async function writeBoard() {
+
+    const title = document.getElementById("title").value;
+    const content = document.getElementById("content").value;
+
+    if (!title || !content) {
+        alert("입력값 필요");
+        return;
+    }
+
+    const token = getToken();
+
+    const res = await fetch("/board", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+            title: title,
+            content: content
+        })
+    });
+
+    if (res.ok) {
+        alert("등록 성공");
+        loadList(0);
+    } else {
+        alert("등록 실패");
+    }
+}
+
+**/
+
+
+
+async function writeBoard() {
+	
+	
+	    const title = document.getElementById("title").value;
+	    const content = document.getElementById("content").value;
+
+	    if (!title || !content) {
+	        alert("입력값 필요");
+	        return;
+	    }
+
+    const formData = new FormData();
+
+    formData.append("title", document.getElementById("title").value);
+    formData.append("content", document.getElementById("content").value);
+    
+    
+
+    const file = document.getElementById("file").files[0];
+
+    if (file) {
+        formData.append("file", file);
+    }
+
+    const token = localStorage.getItem("accessToken");
+
+    await fetch("/board", {
+        method: "POST",
+        headers: {
+            Authorization: "Bearer " + token
+        },
+        body: formData
+    });
+
+    if (res.ok) {
+        alert("등록 성공");
+        loadList(0);
+    } else {
+        alert("등록 실패");
+    }
+}
+
+
+
+/* =========================
+   🔥 수정
+========================= */
+async function editBoard(id) {
+
+    let title = prompt("새 제목 입력");
+
+    let content = prompt("새 내용 입력");
+
+    if (title === null || content === null) {
+        return;
+    }
+
+    title = title.trim();
+    content = content.trim();
+
+    if (title === "" || content === "") {
+
+        alert("빈 값 불가");
+
+        return;
+    }
+
+    // 🔥 파일 선택 input 생성
+    const fileInput = document.createElement("input");
+
+    fileInput.type = "file";
+
+    // 🔥 화면에 잠깐 붙이기
+    document.body.appendChild(fileInput);
+
+    // 🔥 파일 선택창 열기
+    fileInput.click();
+
+    // 🔥 파일 선택 후 실행
+    fileInput.addEventListener("change", async () => {
+
+        const formData = new FormData();
+
+        formData.append("title", title);
+        formData.append("content", content);
+
+        if (fileInput.files.length > 0) {
+
+            formData.append(
+                    "file",
+                    fileInput.files[0]
+            );
+        }
+
+        const token = getToken();
+
+        const res = await fetch(`/board/${id}`, {
+
+            method: "PUT",
+
+            headers: {
+                Authorization: "Bearer " + token
+            },
+
+            body: formData
+        });
+
+        // 🔥 input 제거
+        document.body.removeChild(fileInput);
+
+        if (res.ok) {
+
+            alert("수정 완료");
+
+            loadList(currentPage);
+
+        } else {
+
+            alert("수정 실패");
+        }
+    });
+}
+
+/* =========================
+   🔥 삭제
+========================= */
+async function deleteBoard(id) {
+
+    if (!confirm("삭제하시겠습니까?")) return;
+
+    const token = getToken();
+
+    const res = await fetch(`/board/${id}`, {
+        method: "DELETE",
+        headers: {
+            "Authorization": "Bearer " + token
+        }
+    });
+
+    if (res.ok) {
+        alert("삭제 완료");
+        loadList(currentPage);
+    } else {
+        alert("삭제 실패");
+    }
+}
+
+/* =========================
+   🔥 최초 로딩
+========================= */
+window.onload = () => loadList(0);
+
+//window.onload = loadList;
+
+</script>
+
+</body>
+</html>

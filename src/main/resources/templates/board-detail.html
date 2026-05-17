@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Board Detail</title>
+    <!-- 🔥 Bootstrap 추가 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+
+<h2>📄 게시글 상세</h2>
+
+<div>
+    <p><b>ID:</b> <span id="id"></span></p>
+    <p><b>제목:</b> <span id="title"></span></p>
+    <p><b>작성자:</b> <span id="writer"></span></p>
+    <p><b>작성일:</b> <span id="createdAt"></span></p>
+    <p>
+    <b>첨부파일:</b>
+    <span id="fileName"></span>
+    </p>
+    <p><b>내용:</b></p>
+    <div id="content"></div>
+    <input
+	    type="file"
+	    id="editFile"
+	    class="form-control mb-2">
+	
+	<button
+	    class="btn btn-warning"
+	    onclick="updateBoard()">
+	
+	    수정하기
+	</button>
+	
+	<button
+	    class="btn btn-danger"
+	    onclick="deleteBoard()">
+	
+	    삭제하기
+	</button>
+</div>
+
+
+<!-- 여기는 댓글 S -->
+<hr>
+
+<h3>💬 댓글</h3>
+
+<!-- 댓글 목록 -->
+<div id="comment-list"></div>
+
+<hr>
+
+<!-- 댓글 입력 -->
+<textarea id="commentContent" placeholder="댓글을 입력하세요"></textarea>
+<br>
+<button class="btn btn-success mt-2" onclick="addComment()">댓글 등록</button>
+
+<!-- 여기는 댓글 E -->
+
+<br>
+
+<button class="btn btn-primary" onclick="goBack()">목록으로</button>
+
+<script>
+
+/* =========================
+   🔥 토큰
+========================= */
+function getToken() {
+    return localStorage.getItem("accessToken");
+}
+
+/* =========================
+   🔥 URL에서 id 추출
+========================= */
+function getId() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("id");
+}
+
+
+
+
+
+/* =========================
+   🔥 상세 조회
+========================= */
+async function loadDetail() {
+  //  console.log("여기는 오나");
+    const id = getId();
+    const token = getToken();
+    
+   // console.log("token:" + token);
+
+    const res = await fetch(`/board/${id}`, {
+        headers: {
+            Authorization: "Bearer " + token
+        }
+    });
+
+    const data = await res.json();
+
+    document.getElementById("id").innerText = data.id;
+    document.getElementById("title").innerText = data.title;
+    document.getElementById("writer").innerText = data.writer;
+    document.getElementById("createdAt").innerText = data.createdAt;
+    
+    if (data.originalFileName) {
+
+        document.getElementById("fileName").innerHTML =
+            `<a href="/board/download/${data.savedFileName}">
+                ${data.originalFileName}
+             </a>`;
+    }
+    
+    document.getElementById("content").innerText = data.content;
+    
+    const loginUser = localStorage.getItem("loginEmail");
+
+    if (loginUser === data.writer) {
+        document.getElementById("editBtn").style.display = "inline";
+        document.getElementById("deleteBtn").style.display = "inline";
+    }
+    
+    
+    loadComments(); //댓글 조회 추가
+}
+
+/* =========================
+   🔥 뒤로가기
+========================= */
+function goBack() {
+    window.location.href = "/board";
+}
+
+/* =========================
+   🔥 최초 실행
+========================= */
+
+//console.log("ACCESS TOKEN:", localStorage.getItem("accessToken"));
+window.onload = loadDetail;
+
+
+
+/* 댓글 조회 함수 */
+async function loadComments() {
+    const id = getId();
+
+    const res = await fetch(`/posts/${id}/comments`);
+    const data = await res.json();
+
+    const list = document.getElementById("comment-list");
+    list.innerHTML = "";
+
+    data.forEach(c => {
+        list.innerHTML += renderComment(c);
+    });
+}
+
+
+/*댓글 렌더링 (트리 구조🔥)*/
+function renderComment(c) {
+    let html = `
+        <div style="margin-bottom:10px;">
+            <b>${c.writer}</b>: ${c.content}
+            <button onclick="toggleReply(${c.id})">답글</button>
+
+            <div id="reply-box-${c.id}" style="display:none; margin-top:5px;">
+                <textarea id="reply-content-${c.id}" placeholder="대댓글 입력"></textarea>
+                <br>
+                <button onclick="addReply(${c.id})">등록</button>
+            </div>
+        </div>
+    `;
+
+    if (c.children && c.children.length > 0) {
+        c.children.forEach(child => {
+            html += `
+                <div style="margin-left:20px;">
+                    ↳ <b>${child.writer}</b>: ${child.content}
+                </div>
+            `;
+        });
+    }
+
+    return html;
+}
+
+function toggleReply(commentId) {
+    const box = document.getElementById(`reply-box-${commentId}`);
+    box.style.display = box.style.display === "none" ? "block" : "none";
+}
+
+
+async function addReply(parentId) {
+    const id = getId();
+    const content = document.getElementById(`reply-content-${parentId}`).value;
+
+    await fetch("/comments", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            postId: id,
+            parentId: parentId,
+            content: content
+        })
+    });
+
+    loadComments(); // 🔥 다시 로드
+}
+
+
+
+/*댓글 등록*/
+async function addComment() {
+    const id = getId();
+    const content = document.getElementById("commentContent").value;
+
+    await fetch("/comments", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            postId: id,
+            content: content           
+        })
+    });
+
+    document.getElementById("commentContent").value = "";
+    loadComments(); // 🔥 다시 로드
+}
+
+</script>
+
+</body>
+</html>

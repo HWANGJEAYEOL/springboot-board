@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Board</title>
+    <style>
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+        th {
+            background-color: #f4f4f4;
+        }
+        button {
+            margin: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<h2>📌 게시판</h2>
+
+let currentPage = 0;
+let currentKeyword = "";
+
+<!-- 글쓰기 영역 -->
+<div>
+    <input type="text" id="title" placeholder="제목"><br>
+    <textarea id="content" placeholder="내용"></textarea><br>
+    <button onclick="writeBoard()">글쓰기</button>
+</div>
+
+<input type="text" id="keyword" placeholder="검색어">
+<button onclick="search()">검색</button>
+
+<hr>
+
+<!-- 리스트 -->
+<table>
+    <thead>
+    <tr>
+        <th>ID</th>
+        <th>제목</th>
+        <th>내용</th>
+        <th>작성자</th>
+        <th>작성일</th>
+    </tr>
+    </thead>
+    <tbody id="boardBody">
+    </tbody>
+</table>
+
+<script>
+/**
+ * 🔥 토큰 가져오기
+ */
+function getToken() {
+    return localStorage.getItem("accessToken");
+}
+
+/**
+ * 🔥 자동 로딩 (핵심)
+ */
+window.onload = function () {
+    loadList();
+};
+
+
+
+
+function renderTable(list) {
+
+    const tbody = document.getElementById("boardBody");
+    tbody.innerHTML = "";
+
+    list.forEach(board => {
+        tbody.innerHTML += `
+        <tr>
+            <td>${board.id}</td>
+            <td>${board.title}</td>
+            <td>${board.writer}</td>
+            <td>${board.createdAt}</td>
+            <td>
+                <button onclick="editBoard(${board.id})">수정</button>
+                <button onclick="deleteBoard(${board.id})">삭제</button>
+            </td>
+        </tr>
+        `;
+    });
+}
+
+function renderPagination(totalPages, current) {
+
+    const div = document.getElementById("paging");
+    div.innerHTML = "";
+
+    for (let i = 0; i < totalPages; i++) {
+        div.innerHTML += `
+            <button onclick="loadList(${i})"
+                ${i === current ? "style='font-weight:bold'" : ""}>
+                ${i + 1}
+            </button>
+        `;
+    }
+}
+
+function search() {
+    currentKeyword = document.getElementById("keyword").value;
+    loadList(0);
+}
+
+/**
+ * 🔥 게시글 수정
+ */
+ 
+ async function editBoard(id) {
+
+	    const title = prompt("새 제목 입력");
+	    const content = prompt("새 내용 입력");
+
+	    if (!title || !content) {
+	        alert("입력값 필요");
+	        return;
+	    }
+
+	    const token = localStorage.getItem("accessToken");
+	    
+	    console.log("token:", token);
+	    
+	    console.log("board/id:", `/board/${id}`);
+
+	    try {
+	        const res = await fetch(`/board/${id}`, {   // 🔥 백틱 사용
+	            method: "PUT",
+	            headers: {
+	                "Content-Type": "application/json",
+	                "Authorization": "Bearer " + token
+	            },
+	            body: JSON.stringify({
+	                title: title,
+	                content: content
+	            })
+	        });
+
+	        console.log("status:", res.status);
+
+	        if (res.ok) {
+	            alert("[수정 완료]");
+	            loadList();
+	        } else {
+	            alert("[수정 실패]:관리자에게 문의하세요");
+	        }
+
+	    } catch (e) {
+	        console.error("에러:", e);
+	    }
+	}
+ 
+ 
+
+ /**
+  * 🔥 게시글 삭제
+  */
+ async function deleteBoard(id) {
+
+     const token = localStorage.getItem("accessToken");
+
+     const res = await fetch("/board/" + id, {
+         method: "DELETE",
+         headers: {
+             "Authorization": "Bearer " + token
+         }
+     });
+
+     if (res.ok) {
+         alert("삭제 완료");
+         loadList();
+     } else {
+         alert("삭제 실패");
+     }
+ }
+
+
+ 
+ 
+ 
+/**
+ * 🔥 게시글 목록
+ */
+ /*
+async function loadList() {
+
+    const token = getToken();
+
+    const res = await fetch("/board/list", {
+        method: "GET",
+        headers: {
+            "Authorization": "Bearer " + token
+        }
+    });
+
+    const data = await res.json();
+
+    const tbody = document.getElementById("boardBody");
+    tbody.innerHTML = "";
+
+    data.forEach(board => {
+        tbody.innerHTML += `
+            <tr>
+                <td>${board.id}</td>
+                <td>${board.title}</td>
+                <td>${board.content}</td>
+                <td>${board.writer}</td>
+                <td>${board.createdAt}</td>
+                <td>
+                <button onclick="editBoard(${board.id})">수정</button>
+                <button onclick="deleteBoard(${board.id})">삭제</button>
+                </td>
+            </tr>
+        `;
+    });
+}
+*/
+
+/**
+ * 🔥 게시글 목록
+ */
+async function loadList(page = 0) {
+
+    const token = getToken();
+    currentPage = page;
+
+    let url = `/board/list?page=${page}`;
+
+    if (currentKeyword) {
+        url += `&keyword=${currentKeyword}`;
+    }
+
+    const res = await fetch(url, {
+        headers: {
+            "Authorization": "Bearer " + token
+        }
+    });
+
+    const data = await res.json();
+
+    renderTable(data.content);
+    renderPagination(data.totalPages, data.number);
+}
+
+
+
+
+
+/**
+ * 🔥 글쓰기
+ */
+async function writeBoard() {
+
+    const token = getToken();
+
+    const title = document.getElementById("title").value;
+    const content = document.getElementById("content").value;
+
+    const res = await fetch("/board", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + token
+        },
+        body: JSON.stringify({
+            title: title,
+            content: content
+        })
+    });
+
+    if (res.ok) {
+        alert("등록 성공");
+        loadList(); // 🔥 다시 로딩
+    } else {
+        alert("등록 실패");
+    }
+}
+
+
+<div id="paging"></div>
+
+</script>
+
+</body>
+</html>
